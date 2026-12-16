@@ -1,0 +1,70 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": { "ckpt_name": "__AUTO__" },
+    "_meta": { "title": "模型加载器" }
+  },
+  "2": {
+    "class_type": "LoadImage",
+    "inputs": { "image": "" },
+    "_meta": { "title": "PS_IMAGE" }
+  },
+  "3": {
+    "class_type": "ImagePadForOutpaint",
+    "inputs": {
+      "image": ["2", 0],
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "feathering": 40
+    },
+    "_meta": { "title": "PS_OUTPAINT" }
+  },
+  "4": {
+    "class_type": "CLIPTextEncode",
+    "inputs": { "text": "", "clip": ["1", 1] },
+    "_meta": { "title": "PS_PROMPT" }
+  },
+  "5": {
+    "class_type": "CLIPTextEncode",
+    "inputs": { "text": "watermark, text, blurry", "clip": ["1", 1] },
+    "_meta": { "title": "PS_NEGATIVE" }
+  },
+  "6": {
+    "class_type": "VAEEncodeForInpaint",
+    "inputs": {
+      "pixels": ["3", 0],
+      "vae": ["1", 2],
+      "mask": ["3", 1],
+      "grow_mask_by": 8
+    },
+    "_meta": { "title": "扩图编码" }
+  },
+  "7": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 0,
+      "steps": 20,
+      "cfg": 7,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1,
+      "model": ["1", 0],
+      "positive": ["4", 0],
+      "negative": ["5", 0],
+      "latent_image": ["6", 0]
+    },
+    "_meta": { "title": "PS_SEED" }
+  },
+  "8": {
+    "class_type": "VAEDecode",
+    "inputs": { "samples": ["7", 0], "vae": ["1", 2] },
+    "_meta": { "title": "VAE解码" }
+  },
+  "9": {
+    "class_type": "PreviewImage",
+    "inputs": { "images": ["8", 0] },
+    "_meta": { "title": "PS_OUTPUT" }
+  }
+}

@@ -1,0 +1,5 @@
+node_modules/
+dist/
+uxp/main.js
+uxp/THIRD-PARTY.txt
+uxp/icons/

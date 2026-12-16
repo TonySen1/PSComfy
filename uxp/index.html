@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+* { box-sizing: border-box; }
+html {
+  height: 100%;
+  min-height: 100vh;
+  margin: 0;
+  background-color: #323232;
+}
+body {
+  height: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 10px 12px 14px;
+  overflow: auto;
+  background-color: #323232;
+  color: #e6e6e6;
+  font-size: 12px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+.row { display: flex; flex-direction: row; align-items: center; }
+.between { justify-content: space-between; }
+.gap { gap: 6px; }
+.topbar { padding-bottom: 8px; border-bottom: 1px solid #454545; }
+#dot { width: 7px; height: 7px; border-radius: 4px; margin-right: 7px; background-color: #777; flex-shrink: 0; }
+#dot.on { background-color: #4cc38a; }
+#dot.wait { background-color: #e6ab4b; }
+#service { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 175px; font-size: 12px; color: #d8d8d8; }
+.nav {
+  margin: 10px 0 8px;
+  padding: 2px;
+  background-color: #262626;
+  border: 1px solid #424242;
+  border-radius: 5px;
+  gap: 2px;
+}
+.seg-btn {
+  flex: 1;
+  height: 24px;
+  border-radius: 4px;
+  color: #a8a8a8;
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+.seg-btn:hover { color: #ececec; background-color: #343434; }
+.seg-btn[selected] { background-color: #4b4b4b; color: #ffffff; font-weight: 600; }
+.lbl { display: block; font-size: 11px; color: #b5b5b5; margin: 10px 0 4px; }
+sp-textarea, sp-textfield, sp-progressbar, select { width: 100%; }
+select {
+  height: 28px;
+  margin: 0;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid #565656;
+  background-color: #292929;
+  color: #ececec;
+  font-size: 12px;
+}
+.btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 4px;
+  border: 1px solid #5a5a5a;
+  background-color: #434343;
+  color: #ececec;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+.btn:hover { background-color: #4f4f4f; border-color: #727272; }
+.btn:active { background-color: #383838; }
+.btn.sm { height: 24px; padding: 0 9px; font-size: 11px; }
+.btn.icon-btn { width: 24px; height: 24px; padding: 0; }
+.btn.icon-btn img { width: 15px; height: 15px; display: block; opacity: 0.9; }
+.btn.icon-btn:hover img { opacity: 1; }
+.btn.primary { background-color: #1473e6; border-color: #2d88f3; color: #ffffff; font-weight: 600; }
+.btn.primary:hover { background-color: #0d66d0; border-color: #4b9cf5; }
+.btn.primary:active { background-color: #0957b3; }
+.btn.disabled { opacity: 0.45; pointer-events: none; }
+sp-textarea { height: 74px; }
+#negative { height: 48px; }
+.txt { font-size: 12px; line-height: 17px; margin: 0; }
+#hint { margin-top: 6px; font-size: 11px; line-height: 16px; color: #a8a8a8; }
+#doc, .muted { font-size: 11px; line-height: 16px; color: #9c9c9c; }
+#health {
+  margin-top: 7px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(238, 135, 92, 0.35);
+  background-color: rgba(238, 135, 92, 0.12);
+  color: #f0956b;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: pre-wrap;
+}
+#actions { margin: 12px 0 8px; }
+#generate { flex: 1; }
+#state { margin-top: 7px; font-size: 11px; line-height: 16px; color: #cfcfcf; user-select: text; white-space: pre-wrap; overflow-wrap: break-word; }
+.error { color: #f0956b !important; }
+.hide { display: none !important; }
+.card { border: 1px solid #484848; background-color: #2b2b2b; border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+.slot-row { margin-top: 6px; }
+.slot-row .lbl { margin: 0 0 2px; line-height: 14px; }
+#setup-banner { margin-bottom: 10px; padding: 9px; border: 1px dashed #555555; background-color: #2b2b2b; border-radius: 5px; }
+</style>
+</head>
+<body>
+  <div class="row between topbar">
+    <div class="row"><div id="dot"></div><div id="service">未连接</div></div>
+    <div class="row gap">
+      <div id="repo-link" class="btn icon-btn" title="打开 GitHub 仓库" role="button" tabindex="0"><img src="icons/github-light.png" alt="GitHub"></div>
+      <div id="connect" class="btn sm" role="button" tabindex="0">连接</div>
+    </div>
+  </div>
+
+  <div class="row nav">
+    <div id="tab-gen" class="seg-btn" selected role="button" tabindex="0">生成</div>
+    <div id="tab-wf" class="seg-btn" role="button" tabindex="0">工作流</div>
+    <div id="tab-cfg" class="seg-btn" role="button" tabindex="0">设置</div>
+  </div>
+
+  <!-- 生成页 -->
+  <div id="view-gen">
+    <div id="setup-banner">
+      <div class="muted" style="margin-bottom:7px">首次使用：选择一次 ComfyUI 目录，自动识别启动环境并导入全部工作流。</div>
+      <div id="quick-setup-dir" class="btn primary" style="width:100%" role="button" tabindex="0">选择 ComfyUI 目录</div>
+    </div>
+
+    <div class="lbl" style="margin-top:4px">工作流</div>
+    <div class="row gap">
+      <select id="wf-select" style="flex:1"></select>
+      <div id="quick-sync" class="btn" title="同步 ComfyUI 工作流" role="button" tabindex="0">同步</div>
+      <div id="quick-import" class="btn" role="button" tabindex="0">导入</div>
+    </div>
+    <div id="hint"></div>
+    <div id="health" class="hide"></div>
+
+    <div id="prompt-wrap">
+      <div class="lbl">正向提示词</div>
+      <sp-textarea id="prompt" placeholder="描述希望生成或重绘的内容"></sp-textarea>
+    </div>
+    <div id="neg-wrap" class="hide">
+      <div class="lbl">反向提示词</div>
+      <sp-textarea id="negative" placeholder="不希望出现的内容（可选）"></sp-textarea>
+    </div>
+
+    <div class="row between" style="margin-top:10px;margin-bottom:4px">
+      <div class="lbl" style="margin:0">种子</div>
+      <div id="doc"></div>
+    </div>
+    <sp-textfield id="seed" placeholder="留空随机"></sp-textfield>
+
+    <div class="row gap" id="actions">
+      <div id="generate" class="btn primary" role="button" tabindex="0">生成到新图层</div>
+      <div id="stop" class="btn hide" role="button" tabindex="0">停止接收</div>
+    </div>
+    <sp-progressbar id="progress" class="hide" max="100"></sp-progressbar>
+    <div id="state"></div>
+    <div id="retry" class="btn hide" style="margin-top:6px;width:100%" role="button" tabindex="0">重新导入</div>
+  </div>
+
+  <!-- 工作流管理与映射页 -->
+  <div id="view-wf" class="hide">
+    <div class="row gap">
+      <div id="wf-import" class="btn primary" style="flex:1" role="button" tabindex="0">导入 JSON</div>
+      <div id="wf-dup" class="btn" role="button" tabindex="0">复制</div>
+      <div id="wf-del" class="btn" role="button" tabindex="0">删除</div>
+    </div>
+    <div class="muted" style="margin-top:7px">支持直接导入 ComfyUI 原生工作流与 API 格式 JSON。节点标题支持 PS_IMAGE / PS_MASK / PS_PROMPT / PS_NEGATIVE / PS_SEED / PS_OUTPAINT / PS_OUTPUT。</div>
+
+    <div class="card">
+      <div id="wf-cur-name" style="font-weight:600;color:#ffffff;margin-bottom:4px"></div>
+      <div class="slot-row">
+        <div class="lbl">工作模式</div>
+        <select id="map-mode">
+          <option value="inpaint">局部重绘 (需选区)</option>
+          <option value="outpaint">扩图 (读透明区)</option>
+          <option value="canvas">图生图 (整张画布)</option>
+          <option value="txt2img">文生图 (不传画布)</option>
+        </select>
+      </div>
+      <div class="slot-row"><div class="lbl">画布输入 (PS_IMAGE)</div><select id="map-image"></select></div>
+      <div class="slot-row"><div class="lbl">蒙版输入 (PS_MASK)</div><select id="map-mask"></select></div>
+      <div class="slot-row"><div class="lbl">正向提示词 (PS_PROMPT)</div><select id="map-prompt"></select></div>
+      <div class="slot-row"><div class="lbl">反向提示词 (PS_NEGATIVE)</div><select id="map-negative"></select></div>
+      <div class="slot-row"><div class="lbl">种子 (PS_SEED)</div><select id="map-seed"></select></div>
+      <div class="slot-row"><div class="lbl">扩图边距 (PS_OUTPAINT)</div><select id="map-outpaint"></select></div>
+      <div class="slot-row"><div class="lbl">输出节点 (PS_OUTPUT)</div><select id="map-output"></select></div>
+
+      <div class="row gap" style="margin-top:10px">
+        <div id="map-auto" class="btn" style="flex:1" role="button" tabindex="0">自动识别</div>
+        <div id="map-save" class="btn primary" style="flex:1" role="button" tabindex="0">保存映射</div>
+      </div>
+      <div id="wf-msg" class="muted" style="margin-top:6px"></div>
+    </div>
+  </div>
+
+  <!-- 设置页 -->
+  <div id="view-cfg" class="hide">
+    <div class="lbl" style="margin-top:4px">ComfyUI 目录（推荐）</div>
+    <sp-textfield id="cfg-dir" placeholder="选择 ComfyUI 根目录（如 G:\ComfyUI-aki-v3.2）" readonly></sp-textfield>
+    <div class="row gap" style="margin-top:6px">
+      <div id="cfg-pick-dir" class="btn primary" style="flex:1" role="button" tabindex="0">选择目录</div>
+      <div id="cfg-rescan-dir" class="btn" role="button" tabindex="0">扫描</div>
+      <div id="cfg-clear-dir" class="btn" role="button" tabindex="0">清除</div>
+    </div>
+    <div id="cfg-detect-summary" class="muted" style="margin-top:5px;white-space:pre-wrap"></div>
+
+    <div class="lbl">ComfyUI 服务地址</div>
+    <sp-textfield id="cfg-url" placeholder="http://127.0.0.1:8188"></sp-textfield>
+    <div class="muted" style="margin-top:4px">默认本机 8188；连接局域网或云端 ComfyUI 时填写对应地址。</div>
+
+    <div class="card">
+      <div class="lbl" style="margin-top:0">高级：手动启动文件（可选回退）</div>
+      <sp-textfield id="cfg-launch" placeholder="未设置（已选 ComfyUI 目录时自动识别）"></sp-textfield>
+      <div class="row gap" style="margin-top:6px">
+        <div id="cfg-pick-launch" class="btn" style="flex:1" role="button" tabindex="0">选择文件</div>
+        <div id="cfg-clear-launch" class="btn" role="button" tabindex="0">清除</div>
+      </div>
+    </div>
+
+    <div class="row gap" style="margin-top:10px">
+      <div id="cfg-save" class="btn primary" style="flex:1" role="button" tabindex="0">保存并测试连接</div>
+      <div id="cfg-stop" class="btn hide" role="button" tabindex="0">停止等待</div>
+    </div>
+    <div id="cfg-info" class="muted" style="margin-top:8px;white-space:pre-wrap"></div>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>

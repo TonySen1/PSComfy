@@ -1,0 +1,17 @@
+{
+  "name": "pscomfy-studio",
+  "version": "0.1.0",
+  "description": "Universal Photoshop UXP plugin for ComfyUI with custom API workflow support",
+  "private": true,
+  "scripts": {
+    "build": "node src/build.js",
+    "test": "node --test test/*.test.js",
+    "pack": "node scripts/pack-ccx.js",
+    "release": "node scripts/pack-release.js",
+    "install:win": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/install-win.ps1"
+  },
+  "dependencies": {
+    "esbuild": "^0.25.0",
+    "fast-png": "^6.2.0"
+  }
+}

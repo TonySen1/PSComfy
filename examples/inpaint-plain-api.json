@@ -1,0 +1,49 @@
+{
+  "10": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": { "ckpt_name": "sd_xl_base_1.0.safetensors" }
+  },
+  "11": {
+    "class_type": "LoadImage",
+    "inputs": { "image": "example.png" }
+  },
+  "12": {
+    "class_type": "LoadImageMask",
+    "inputs": { "image": "mask.png", "channel": "red" }
+  },
+  "13": {
+    "class_type": "CLIPTextEncode",
+    "inputs": { "text": "a cat", "clip": ["10", 1] }
+  },
+  "14": {
+    "class_type": "CLIPTextEncode",
+    "inputs": { "text": "bad quality", "clip": ["10", 1] }
+  },
+  "15": {
+    "class_type": "VAEEncodeForInpaint",
+    "inputs": { "pixels": ["11", 0], "vae": ["10", 2], "mask": ["12", 0], "grow_mask_by": 6 }
+  },
+  "16": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 123,
+      "steps": 20,
+      "cfg": 7,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 0.85,
+      "model": ["10", 0],
+      "positive": ["13", 0],
+      "negative": ["14", 0],
+      "latent_image": ["15", 0]
+    }
+  },
+  "17": {
+    "class_type": "VAEDecode",
+    "inputs": { "samples": ["16", 0], "vae": ["10", 2] }
+  },
+  "18": {
+    "class_type": "SaveImage",
+    "inputs": { "filename_prefix": "ComfyUI", "images": ["17", 0] }
+  }
+}
