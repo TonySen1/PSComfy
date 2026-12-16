@@ -192,3 +192,5 @@ fs.writeFileSync(
   bundled.replace('var encoder = new TextEncoder();', 'var encoder = typeof TextEncoder === "function" ? new TextEncoder() : null;')
 )
 console.log('Build complete:', out + 'main.js')
+
+fs.copyFileSync('LICENSE', out + 'LICENSE.txt')
