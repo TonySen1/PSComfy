@@ -18,7 +18,7 @@ except ImportError:
 HOME = Path(os.environ.get('LOCALAPPDATA', os.path.expanduser('~'))) / 'PSComfyStudio'
 FREE_AFTER = 120
 STOP_AFTER = 600
-START_TIMEOUT = 300
+START_TIMEOUT = 180
 HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 

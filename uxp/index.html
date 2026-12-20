@@ -24,11 +24,14 @@ body {
 .row { display: flex; flex-direction: row; align-items: center; }
 .between { justify-content: space-between; }
 .gap { gap: 6px; }
-.topbar { padding-bottom: 8px; border-bottom: 1px solid #454545; }
+.topbar { padding-bottom: 8px; border-bottom: 1px solid #454545; gap: 6px; }
+.topbar-left { min-width: 0; flex: 1; }
+.topbar-right { flex-shrink: 0; }
 #dot { width: 7px; height: 7px; border-radius: 4px; margin-right: 7px; background-color: #777; flex-shrink: 0; }
 #dot.on { background-color: #4cc38a; }
 #dot.wait { background-color: #e6ab4b; }
-#service { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 175px; font-size: 12px; color: #d8d8d8; }
+#service { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #d8d8d8; }
+#version { font-size: 11px; font-weight: 500; color: #cfcfcf; white-space: nowrap; flex-shrink: 0; user-select: none; }
 .nav {
   margin: 10px 0 8px;
   padding: 2px;
@@ -117,9 +120,10 @@ sp-textarea { height: 74px; }
 </head>
 <body>
   <div class="row between topbar">
-    <div class="row"><div id="dot"></div><div id="service">未连接</div></div>
-    <div class="row gap">
+    <div class="row topbar-left"><div id="dot"></div><div id="service">未连接</div></div>
+    <div class="row gap topbar-right">
       <div id="repo-link" class="btn icon-btn" title="打开 GitHub 仓库" role="button" tabindex="0"><img src="icons/github-light.png" alt="GitHub"></div>
+      <div id="version">v0.1.2</div>
       <div id="connect" class="btn sm" role="button" tabindex="0">连接</div>
     </div>
   </div>

@@ -6,6 +6,7 @@ const { parseWorkflowJson, analyzeWorkflow, validateWorkflow, buildPromptGraph }
 const { inspectComfyFolder, prepareManagedLauncher } = require('./comfyDir')
 const { normalizeUrl, ping, connectWithLaunch, fetchRemoteWorkflows, generate } = require('./network')
 const { capture, receive } = require('./host')
+const { version: APP_VERSION } = require('../uxp/manifest.json')
 
 const $ = id => document.getElementById(id)
 const REPO_URL = 'https://github.com/TonySen1/PSComfy'
@@ -638,6 +639,7 @@ function init() {
     if (!busy) refreshConnection(true, false)
   }
 
+  if ($('version')) $('version').textContent = 'v' + APP_VERSION
   entrypoints.setup({ panels: { psComfyStudioPanel: { show: onShow } } })
   renderCfgSummary()
   renderWorkflowDropdown()

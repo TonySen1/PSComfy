@@ -1,11 +1,27 @@
 const { app, core, imaging, constants } = require('photoshop')
-const { prepare, raster, resizeRGB } = require('./pixels')
-const profile = 'sRGB IEC61966-2.1'
+const { prepare, raster, resizeRGB, matchOutpaintColor, featherMask } = require('./pixels')
+const FALLBACK_PROFILE = 'sRGB IEC61966-2.1'
+
+function normalizeColorProfile(name) {
+  if (typeof name !== 'string') return ''
+  const cleaned = name.replace(/\s*\(Linear[^)]*\)\s*$/i, '').trim()
+  if (!cleaned || /^none$/i.test(cleaned)) return ''
+  return cleaned
+}
+
+function getDocumentProfile(doc) {
+  try {
+    return normalizeColorProfile(doc?.colorProfileName)
+  } catch {
+    return ''
+  }
+}
 
 async function read(obj, w, h, alpha = false) {
   const image = obj.imageData
   if (!image) throw Error('没有可读取的像素，请确认画布和选区。')
   try {
+    const colorProfile = normalizeColorProfile(image.colorProfile)
     let data = await image.getData({ chunky: true })
     if (image.componentSize === 16) data = Uint8Array.from(data, v => Math.min(255, Math.round(v * 255 / 32768)))
     if (image.componentSize === 32) data = Uint8Array.from(data, v => Math.min(255, Math.max(0, Math.round(v * 255))))
@@ -18,7 +34,7 @@ async function read(obj, w, h, alpha = false) {
       n = 4
       data = rgba
     }
-    return { n, data: raster(data, w, h, n, image.width, image.height, obj.sourceBounds || {}) }
+    return { n, data: raster(data, w, h, n, image.width, image.height, obj.sourceBounds || {}), colorProfile }
   } finally {
     image.dispose()
   }
@@ -31,9 +47,10 @@ async function capture(mode) {
     throw Error('请使用 RGB 8 位或 16 位文档。')
   }
   const w = doc.width, h = doc.height, documentID = doc.id
+  const docProfile = getDocumentProfile(doc)
   if (w > 16384 || h > 16384) throw Error('画布单边不能超过 16384 像素。')
   if (mode === 'txt2img') {
-    return { documentID, ...prepare(null, w, h, 3, 'txt2img', null) }
+    return { documentID, colorProfile: docProfile, ...prepare(null, w, h, 3, 'txt2img', null) }
   }
   if (mode === 'inpaint' && !doc.selection.bounds) {
     throw Error('请先用套索或选框选中要编辑的区域。')
@@ -49,19 +66,27 @@ async function capture(mode) {
       documentID,
       sourceBounds,
       colorSpace: 'RGB',
-      colorProfile: profile,
       componentSize: 8,
       applyAlpha: false
     }), w, h, mode === 'outpaint')
   }, { commandName: 'PSComfy Studio 读取画布' })
 
-  return { documentID, ...prepare(rgb.data, w, h, rgb.n, mode, selection) }
+  const colorProfile = rgb.colorProfile || docProfile
+  return { documentID, colorProfile, ...prepare(rgb.data, w, h, rgb.n, mode, selection) }
 }
 
 async function receive(task) {
-  const { documentID, w, h, result, name, mask } = task
+  const { documentID, w, h, result, name, mask, mode, straight, colorRef, colorProfile } = task
   const resized = result.width !== w || result.height !== h
-  const pixelData = resized ? resizeRGB(result.data, result.width, result.height, result.channels, w, h) : result.data
+  let pixelData = resized ? resizeRGB(result.data, result.width, result.height, result.channels, w, h) : result.data
+  if (colorRef) {
+    pixelData = matchOutpaintColor(pixelData, w, h, result.channels, colorRef)
+  }
+  let layerMask = mask
+  if (mask && mode === 'outpaint' && !straight) {
+    const radius = Math.max(6, Math.min(24, Math.round(Math.min(w, h) * 0.008)))
+    layerMask = featherMask(mask, w, h, radius)
+  }
 
   await core.executeAsModal(async ctx => {
     const doc = app.activeDocument
@@ -73,17 +98,27 @@ async function receive(task) {
       const layer = await doc.createLayer({ name })
       if (doc.layers[0].id !== layer.id) await layer.move(doc.layers[0], constants.ElementPlacement.PLACEBEFORE)
       const opts = { documentID, layerID: layer.id, replace: true, targetBounds: { left: 0, top: 0 } }
-      rgb = await imaging.createImageDataFromBuffer(pixelData, {
+      const targetProfile = colorProfile || getDocumentProfile(doc)
+      const bufOpts = {
         width: w,
         height: h,
         components: result.channels,
         chunky: true,
-        colorSpace: 'RGB',
-        colorProfile: profile
-      })
+        colorSpace: 'RGB'
+      }
+      if (targetProfile) bufOpts.colorProfile = targetProfile
+      try {
+        rgb = await imaging.createImageDataFromBuffer(pixelData, bufOpts)
+      } catch (e) {
+        if (!bufOpts.colorProfile) {
+          rgb = await imaging.createImageDataFromBuffer(pixelData, { ...bufOpts, colorProfile: FALLBACK_PROFILE })
+        } else {
+          throw e
+        }
+      }
       await imaging.putPixels({ ...opts, imageData: rgb })
-      if (mask) {
-        gray = await imaging.createImageDataFromBuffer(mask, {
+      if (layerMask) {
+        gray = await imaging.createImageDataFromBuffer(layerMask, {
           width: w,
           height: h,
           components: 1,
@@ -104,4 +139,4 @@ async function receive(task) {
   return { resized, srcW: result.width, srcH: result.height }
 }
 
-module.exports = { capture, receive }
+module.exports = { capture, receive, normalizeColorProfile }

@@ -15,8 +15,8 @@
 
 ## 安装方式
 
-1. **Creative Cloud 安装（推荐跨平台分发）**：运行 `npm run release` 生成 `dist/PSComfy-Studio-0.1.0.ccx`，双击通过 Creative Cloud 安装（支持 Windows / macOS）。
-2. **Windows 免 Creative Cloud 一键安装包**：运行 `npm run release` 生成 `dist/PSComfy-Studio-0.1.0-win-setup.zip`，解压后双击运行「`安装 PSComfy Studio.bat`」即可自动完成安装与注册（兼容 Windows 自带 PowerShell 5.1，内置一键卸载脚本与简约风 `.ico` 图标）。
+1. **Creative Cloud 安装（推荐跨平台分发）**：运行 `npm run release` 生成 `dist/PSComfy-Studio-0.1.2.ccx`，双击通过 Creative Cloud 安装（支持 Windows / macOS）。
+2. **Windows 免 Creative Cloud 一键安装包**：运行 `npm run release` 生成 `dist/PSComfy-Studio-0.1.2-win-setup.zip`，解压后双击运行「`安装 PSComfy Studio.bat`」即可自动完成安装与注册（兼容 Windows 自带 PowerShell 5.1，内置一键卸载脚本与简约风 `.ico` 图标）。
 3. **开发环境部署**：运行 `npm run build` 后执行 `npm run install:win`。
 
 ## 开发与测试

@@ -45,3 +45,20 @@ test('connectWithLaunch launches local script and polls until ready', async () =
   assert.equal(res.ok, true)
   assert.ok(notes[0].includes('正在启动本机 ComfyUI'))
 })
+
+test('connectWithLaunch enforces wall-clock timeout when ping is slow', async () => {
+  let calls = 0
+  const slowFailPing = async () => {
+    calls++
+    await new Promise(r => setTimeout(r, 120))
+    return { ok: false, stats: null, objectInfo: null, error: 'offline' }
+  }
+  const t0 = Date.now()
+  await assert.rejects(
+    () => connectWithLaunch('http://127.0.0.1:8188', async () => {}, null, null, 0.3, slowFailPing, 100),
+    /启动超时（0\.3 秒）/
+  )
+  const elapsed = Date.now() - t0
+  assert.ok(calls >= 2 && calls <= 4, `expected 2-4 pings within 0.3s, got ${calls}`)
+  assert.ok(elapsed >= 250 && elapsed < 1500, `unexpected elapsed ${elapsed}ms`)
+})

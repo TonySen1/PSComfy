@@ -173,14 +173,20 @@ async function connectWithLaunch(serverUrl, launchFn, notify, check, maxWaitSec 
   if (notify) notify('正在启动本机 ComfyUI…')
   await launchFn()
   let last = first
-  for (let i = 1; i <= maxWaitSec; i++) {
+  const start = Date.now()
+  const useWallClock = delayMs >= 100
+  for (let i = 1; ; i++) {
     await delay(delayMs)
     if (check) check()
     last = await pingFn(serverUrl)
     if (last.ok) return last
+    const elapsedMs = Date.now() - start
+    const elapsedSec = useWallClock ? Math.floor(elapsedMs / 1000) : i
+    if (useWallClock ? elapsedMs >= maxWaitSec * 1000 : i >= maxWaitSec) break
     if (notify) {
-      const suffix = (i > 10 && last.error) ? ' · ' + last.error.slice(0, 80) : ''
-      notify(`正在启动 ComfyUI · ${i} 秒${suffix}`)
+      const shownSec = Math.max(1, elapsedSec)
+      const suffix = (shownSec > 10 && last.error) ? ' · ' + last.error.slice(0, 80) : ''
+      notify(`正在启动 ComfyUI · ${shownSec} 秒${suffix}`)
     }
   }
   throw Error('启动超时（' + maxWaitSec + ' 秒），请检查 ComfyUI 是否正常监听：' + (last.error || ''))

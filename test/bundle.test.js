@@ -113,8 +113,10 @@ function runBundleInSandbox(codecMode) {
 }
 
 test('uxp/main.js boots cleanly without TextEncoder/TextDecoder', async () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'uxp', 'manifest.json'), 'utf8'))
   const res = runBundleInSandbox('missing')
   assert.ok(res.setupPanels?.psComfyStudioPanel?.show, 'entrypoints.setup must register synchronously')
+  assert.equal(res.elements.get('version').textContent, 'v' + manifest.version)
   assert.equal(typeof res.elements.get('tab-wf').onclick, 'function')
   assert.equal(typeof res.elements.get('quick-import').onclick, 'function')
   await new Promise(r => setTimeout(r, 20))
