@@ -27,6 +27,7 @@ async function request(serverUrl, route, options = {}, binary = false, timeout =
   const operation = async () => {
     const response = await fetch(base + route, options)
     if (!response.ok) throw Error('ComfyUI ' + response.status + ' · ' + (await response.text()).slice(0, 320))
+    if (route === '/interrupt' || (route === '/queue' && options.method === 'POST')) return
     return binary ? new Uint8Array(await response.arrayBuffer()) : response.json()
   }
   try {
@@ -83,7 +84,27 @@ function pickOutputImage(outputs, preferredNodeId) {
   return null
 }
 
-async function generate(serverUrl, task, promptBuilder, outputNodeId, notify, check) {
+async function cancelPrompt(serverUrl, id) {
+  if (!id) return
+  const post = (route, payload) => request(serverUrl, route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+  })
+  let queue = await request(serverUrl, '/queue')
+  if (queue.queue_pending?.some(item => item[1] === id)) {
+    await post('/queue', { delete: [id] })
+    // It might have started between inspection and deletion.
+    queue = await request(serverUrl, '/queue')
+  }
+  if (queue.queue_running?.length === 1 && queue.queue_running[0][1] === id) {
+    await post('/interrupt', { prompt_id: id })
+  }
+}
+
+function needsMask(task) {
+  return !!task.mask && (!!task.maskMapped || (task.mode === 'outpaint' && !task.straight))
+}
+
+async function generate(serverUrl, task, promptBuilder, outputNodeId, notify, check, onSubmitted) {
   check()
   let imageName = null, maskName = null
   if (task.rgb) {
@@ -92,9 +113,10 @@ async function generate(serverUrl, task, promptBuilder, outputNodeId, notify, ch
     task.rgb = null
   }
   check()
-  if (task.mask && !task.straight) {
+  if (needsMask(task)) {
     notify('正在上传选区蒙版…')
-    maskName = await upload(serverUrl, task.mask, task.w, task.h, 1)
+    maskName = await upload(serverUrl, task.uploadMask || task.mask, task.w, task.h, 1)
+    task.uploadMask = null
   }
 
   const prompt = promptBuilder(imageName, maskName)
@@ -129,6 +151,7 @@ async function generate(serverUrl, task, promptBuilder, outputNodeId, notify, ch
     })).prompt_id
     if (!id) throw Error('未收到 ComfyUI 任务编号')
 
+    onSubmitted?.(() => cancelPrompt(serverUrl, id))
     const start = Date.now()
     while (Date.now() - start < 3600000) {
       check()
@@ -212,4 +235,4 @@ async function fetchRemoteWorkflows(serverUrl) {
   return []
 }
 
-module.exports = { normalizeUrl, isLocalUrl, ping, connectWithLaunch, fetchRemoteWorkflows, generate }
+module.exports = { cancelPrompt, needsMask, normalizeUrl, isLocalUrl, ping, connectWithLaunch, fetchRemoteWorkflows, generate }

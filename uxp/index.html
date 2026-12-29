@@ -123,7 +123,7 @@ sp-textarea { height: 74px; }
     <div class="row topbar-left"><div id="dot"></div><div id="service">未连接</div></div>
     <div class="row gap topbar-right">
       <div id="repo-link" class="btn icon-btn" title="打开 GitHub 仓库" role="button" tabindex="0"><img src="icons/github-light.png" alt="GitHub"></div>
-      <div id="version">v0.1.2</div>
+      <div id="version">v0.2.0</div>
       <div id="connect" class="btn sm" role="button" tabindex="0">连接</div>
     </div>
   </div>
@@ -148,6 +148,32 @@ sp-textarea { height: 74px; }
       <div id="quick-import" class="btn" role="button" tabindex="0">导入</div>
     </div>
     <div id="hint"></div>
+    <div id="crop-options" class="hide">
+      <div class="slot-row"><div class="lbl">重绘范围</div><select id="crop-mode"><option value="crop">选区与上下文</option><option value="full">整张画布</option></select></div>
+      <div class="row gap">
+        <div style="flex:1" id="context-wrap"><div class="lbl">每边上下文 (%)</div><sp-textfield id="context" type="number" min="0" max="400"></sp-textfield></div>
+        <div style="flex:1"><div class="lbl">回贴羽化 (px)</div><sp-textfield id="feather" type="number" min="0" max="128"></sp-textfield></div>
+      </div>
+    </div>
+    <div id="expand-options" class="hide">
+      <select id="expand-mode"><option value="auto">直接裁剪拉大（白边 / 透明区自动识别）</option><option value="panel">按比例或像素自动扩图</option></select>
+      <div id="direct-crop" style="margin-top:6px">
+        <div id="activate-crop" class="btn" role="button" tabindex="0">激活裁剪工具 (C)</div>
+        <div class="row gap" style="margin-top:4px">
+          <div id="crop-status" class="muted" style="flex:1"></div>
+          <div id="clear-crop" class="btn hide" role="button" tabindex="0">清除</div>
+        </div>
+      </div>
+      <div id="margins" class="hide">
+        <div class="slot-row"><div class="lbl">目标比例</div><select id="ratio">
+          <option value="16:9">16:9</option><option value="9:16">9:16</option><option value="4:3">4:3</option><option value="1:1">1:1</option>
+          <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+        </select></div>
+        <div class="row gap"><div style="flex:1"><div class="lbl">上 (px)</div><sp-textfield type="number" min="0" max="8192" id="pad-top"></sp-textfield></div><div style="flex:1"><div class="lbl">下 (px)</div><sp-textfield type="number" min="0" max="8192" id="pad-bottom"></sp-textfield></div></div>
+        <div class="row gap"><div style="flex:1"><div class="lbl">左 (px)</div><sp-textfield type="number" min="0" max="8192" id="pad-left"></sp-textfield></div><div style="flex:1"><div class="lbl">右 (px)</div><sp-textfield type="number" min="0" max="8192" id="pad-right"></sp-textfield></div></div>
+        <div class="lbl" id="target-size"></div>
+      </div>
+    </div>
     <div id="health" class="hide"></div>
 
     <div id="prompt-wrap">
@@ -223,6 +249,8 @@ sp-textarea { height: 74px; }
 
     <div class="lbl">ComfyUI 服务地址</div>
     <sp-textfield id="cfg-url" placeholder="http://127.0.0.1:8188"></sp-textfield>
+    <div class="lbl">颜色策略（文生图始终使用 sRGB）</div>
+    <select id="color-mode"><option value="native">跟随文档原色域</option><option value="srgb">强制 sRGB 往返</option></select>
     <div class="muted" style="margin-top:4px">默认本机 8188；连接局域网或云端 ComfyUI 时填写对应地址。</div>
 
     <div class="card">

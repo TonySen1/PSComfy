@@ -2,7 +2,18 @@ const { storage } = require('uxp')
 const { BUILTIN_PRESETS } = require('./presets')
 const { analyzeWorkflow } = require('./workflow')
 
+function preferences(raw = {}) {
+  return {
+    colorMode: raw.colorMode === 'srgb' ? 'srgb' : 'native',
+    crop: raw.crop !== false,
+    context: Number.isFinite(raw.context) ? Math.max(0, Math.min(4, raw.context)) : 0.5,
+    feather: Number.isInteger(raw.feather) ? Math.max(0, Math.min(128, raw.feather)) : 0,
+    modelOverrides: raw.modelOverrides && typeof raw.modelOverrides === 'object' ? raw.modelOverrides : {}
+  }
+}
+
 const DEFAULT_CONFIG = {
+  ...preferences(),
   serverUrl: 'http://127.0.0.1:8188',
   comfyDirPath: '',
   comfyCwd: '',
@@ -35,6 +46,7 @@ async function loadConfig() {
     const all = [...saved, ...builtins]
     const activeId = all.some(w => w.id === raw.activeWorkflowId) ? raw.activeWorkflowId : all[0].id
     return {
+      ...preferences(raw),
       serverUrl: raw.serverUrl || DEFAULT_CONFIG.serverUrl,
       comfyDirPath: typeof raw.comfyDirPath === 'string' ? raw.comfyDirPath : '',
       comfyCwd: typeof raw.comfyCwd === 'string' ? raw.comfyCwd : '',
@@ -57,6 +69,7 @@ async function saveConfig(cfg) {
   const folder = await storage.localFileSystem.getDataFolder()
   const file = await folder.createFile('config.json', { overwrite: true })
   const payload = {
+    ...preferences(cfg),
     serverUrl: cfg.serverUrl,
     comfyDirPath: cfg.comfyDirPath || '',
     comfyCwd: cfg.comfyCwd || '',
@@ -105,6 +118,7 @@ async function restoreComfyFolder(token) {
 }
 
 module.exports = {
+  preferences,
   loadConfig,
   saveConfig,
   pickWorkflowFile,

@@ -92,7 +92,7 @@ test('featherMask preserves all 255 transparent pixels while smoothly feathering
   assert.equal(mask[50 * w + 30], 0)
 })
 
-test('straight outpaint mask has smooth 16px ramp inside 64px border', () => {
+test('straight outpaint cosine ramp is capped at one quarter of the original short side', () => {
   const w = 240, h = 240
   const rgba = new Uint8Array(w * h * 4)
   for (let y = 0; y < h; y++) {
@@ -106,9 +106,10 @@ test('straight outpaint mask has smooth 16px ramp inside 64px border', () => {
   assert.equal(out.straight, true)
   assert.equal(out.pad.left, 40)
   assert.equal(out.mask[120 * w + 20], 255) // padded area
-  assert.equal(out.mask[120 * w + 88], 255) // l + 48
-  assert.ok(out.mask[120 * w + 96] > 0 && out.mask[120 * w + 96] < 255) // l + 56 mid-ramp
-  assert.equal(out.mask[120 * w + 104], 0) // l + 64 interior
+  assert.equal(out.mask[120 * w + 40], 255)
+  assert.equal(out.mask[120 * w + 65], 128)
+  assert.equal(out.mask[120 * w + 90], 0)
+  assert.equal(out.mask[120 * w + 104], 0)
   assert.ok(out.colorRef)
 })
 

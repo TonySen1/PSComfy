@@ -1,18 +1,18 @@
 const { app } = require('photoshop')
 const { entrypoints, host, shell, storage } = require('uxp')
 const { BUILTIN_PRESETS } = require('./presets')
-const { loadConfig, saveConfig, pickWorkflowFile, pickLaunchFile, pickComfyFolder, restoreComfyFolder } = require('./storage')
-const { parseWorkflowJson, analyzeWorkflow, validateWorkflow, buildPromptGraph } = require('./workflow')
+const { preferences, loadConfig, saveConfig, pickWorkflowFile, pickLaunchFile, pickComfyFolder, restoreComfyFolder } = require('./storage')
+const { applyModelOverrides, parseWorkflowJson, analyzeWorkflow, validateWorkflow, buildPromptGraph } = require('./workflow')
 const { inspectComfyFolder, prepareManagedLauncher } = require('./comfyDir')
 const { normalizeUrl, ping, connectWithLaunch, fetchRemoteWorkflows, generate } = require('./network')
-const { capture, receive } = require('./host')
+const { startCropTracking, getDetectedCrop, clearDetectedCrop, activateCropTool, preflight, presetMargins, capture, receive } = require('./host')
 const { version: APP_VERSION } = require('../uxp/manifest.json')
 
 const $ = id => document.getElementById(id)
 const REPO_URL = 'https://github.com/TonySen1/PSComfy'
 const MODE_HINTS = {
   inpaint: '局部重绘：请在画布上建立选区，留空或填写提示词后生成。',
-  outpaint: '扩图：请隐藏背景层并保留透明棋盘格，可留空自动延伸。',
+  outpaint: '扩图：直接用裁剪工具（C）拉大画布后生成（无需解锁背景层，白边与透明区均可自动识别）。',
   canvas: '图生图：将发送当前可见画布到 ComfyUI 处理。',
   txt2img: '文生图：不发送原图像素，按当前画布尺寸生成回填。'
 }
@@ -81,6 +81,7 @@ function initialConfig() {
     mapping: analyzeWorkflow(p.graph).mapping
   }))
   return {
+    ...preferences(),
     serverUrl: 'http://127.0.0.1:8188',
     comfyDirPath: '',
     comfyCwd: '',
@@ -100,6 +101,80 @@ function init() {
   let busy = false
   let stopped = false
   let pending = null
+  let cancel, cancellation
+  const sides = ['left', 'right', 'top', 'bottom']
+  const effective = wf => applyModelOverrides(wf, cfg.modelOverrides[wf.id])
+
+  function showPreferences() {
+    $('color-mode').value = cfg.colorMode
+    $('crop-mode').value = cfg.crop ? 'crop' : 'full'
+    $('context').value = String(Math.round(cfg.context * 100))
+    $('feather').value = String(cfg.feather)
+    hide('context-wrap', !cfg.crop)
+  }
+
+  function readPreferences() {
+    const context = Number($('context').value), feather = Number($('feather').value)
+    if (!Number.isFinite(context) || context < 0 || context > 400) throw Error('上下文应为 0–400%。')
+    if (!Number.isInteger(feather) || feather < 0 || feather > 128) throw Error('羽化应为 0–128 像素的整数。')
+    cfg.crop = $('crop-mode').value !== 'full'
+    cfg.context = context / 100
+    cfg.feather = feather
+    hide('context-wrap', !cfg.crop)
+  }
+
+  function margins() {
+    const pad = {}
+    for (const side of sides) {
+      const value = String($('pad-' + side).value).trim()
+      pad[side] = /^[0-9]+$/.test(value) ? Number(value) : NaN
+    }
+    return pad
+  }
+
+  function showCropStatus() {
+    const crop = getDetectedCrop(app.activeDocument)
+    hide('clear-crop', !crop)
+    $('crop-status').textContent = !crop ? '生成时自动识别白边、纯色边或透明区'
+      : crop.rotated ? '已记录旋转裁剪（自动识别白角）'
+        : `已记录裁剪扩边：上 ${crop.top} · 下 ${crop.bottom} · 左 ${crop.left} · 右 ${crop.right} px`
+  }
+
+  $('activate-crop').onclick = async () => {
+    if (busy) return
+    try { await activateCropTool() } catch (e) { report(e.message, true) }
+  }
+  $('clear-crop').onclick = () => {
+    if (!busy) clearDetectedCrop(app.activeDocument?.id)
+  }
+
+  function preview(reset = false) {
+    const panel = $('expand-mode').value === 'panel'
+    hide('margins', !panel)
+    hide('direct-crop', panel)
+    if (!panel) return showCropStatus()
+    const doc = app.activeDocument
+    if (!doc) { $('target-size').textContent = '请先打开图像。'; return }
+    if (reset) {
+      const pad = presetMargins(doc.width, doc.height, $('ratio').value || '16:9')
+      for (const side of sides) $('pad-' + side).value = String(pad[side])
+    }
+    const pad = margins()
+    if (sides.some(side => !Number.isInteger(pad[side]) || pad[side] > 8192)) {
+      $('target-size').textContent = '请为每边输入 0–8192 的整数像素值。'
+      return
+    }
+    const { left, top, right, bottom } = pad
+    $('target-size').textContent = '目标尺寸  ' + (doc.width + left + right) + ' × ' + (doc.height + top + bottom) + ' px'
+  }
+
+  for (const id of ['crop-mode', 'context', 'feather']) {
+    $(id).addEventListener('change', async () => {
+      try { readPreferences(); await saveConfig(cfg) } catch (e) { report(e.message, true) }
+    })
+  }
+  for (const id of ['expand-mode', 'ratio']) $(id).addEventListener('change', () => preview(true))
+  for (const side of sides) $('pad-' + side).addEventListener('input', () => preview())
 
   const activeWf = () => cfg.workflows.find(w => w.id === cfg.activeWorkflowId) || cfg.workflows[0]
 
@@ -144,10 +219,11 @@ function init() {
   function renderHealth() {
     const wf = activeWf()
     if (!wf || !objectInfo) {
-      hide('health', true)
+      $('health').textContent = '未体检：无法获取 /object_info，请检查连接后刷新。'
+      hide('health', !wf || !serverStats)
       return
     }
-    const res = validateWorkflow(wf.graph, objectInfo)
+    const res = validateWorkflow(effective(wf).graph, objectInfo)
     if (res.ok) {
       hide('health', true)
       return
@@ -160,12 +236,41 @@ function init() {
       lines.push('缺少模型：' + res.missingModels.map(x => `${x.field}=${x.value}`).slice(0, 3).join('; '))
     }
     $('health').textContent = lines.join('\n')
+    for (const item of res.missingModels) {
+      if (!item.choices.length) continue
+      const label = document.createElement('div')
+      label.style.marginTop = '6px'
+      label.textContent = '#' + item.nodeId + ' · ' + item.field
+      const select = document.createElement('select')
+      select.style.marginTop = '4px'
+      for (const value of ['', ...item.choices]) {
+        const opt = document.createElement('option')
+        opt.value = value
+        opt.textContent = value || '选择本机模型并替换…'
+        select.appendChild(opt)
+      }
+      select.addEventListener('change', async () => {
+        if (!select.value || busy) return
+        const overrides = cfg.modelOverrides[wf.id] || {}
+        cfg.modelOverrides[wf.id] = { ...overrides, [item.nodeId]: { ...overrides[item.nodeId], [item.field]: select.value } }
+        try {
+          await saveConfig(cfg)
+          renderHealth()
+          report('已为当前工作流保存模型替换。')
+        } catch (e) { report(e.message, true) }
+      })
+      $('health').appendChild(label)
+      $('health').appendChild(select)
+    }
     hide('health', false)
   }
 
   function renderWorkflowMeta() {
     const wf = activeWf()
     const mode = wf?.mapping?.mode || 'inpaint'
+    hide('crop-options', mode !== 'inpaint')
+    hide('expand-options', mode !== 'outpaint')
+    if (mode === 'outpaint') preview()
     $('hint').textContent = MODE_HINTS[mode] || ''
     hide('prompt-wrap', !wf?.mapping?.prompt?.nodeId)
     hide('neg-wrap', !wf?.mapping?.negative?.nodeId)
@@ -204,7 +309,7 @@ function init() {
 
   function lock(val) {
     busy = val
-    for (const id of ['wf-select', 'quick-sync', 'quick-import', 'prompt', 'negative', 'seed', 'connect', 'generate', 'retry', 'cfg-save']) {
+    for (const id of ['activate-crop', 'clear-crop', 'crop-mode', 'context', 'feather', 'expand-mode', 'ratio', ...sides.map(s => 'pad-' + s), 'wf-select', 'quick-sync', 'quick-import', 'prompt', 'negative', 'seed', 'connect', 'generate', 'retry', 'cfg-save']) {
       setDisabled($(id), val || (pending && id === 'generate'))
     }
     hide('stop', !val || !!pending)
@@ -213,7 +318,7 @@ function init() {
     hide('retry', !pending || val)
   }
 
-  const check = () => { if (stopped) throw Error('已停止接收。已提交到 ComfyUI 的任务可能仍在运行。') }
+  const check = () => { if (stopped) throw Error('已停止。') }
 
   async function launchLocal() {
     if (!cfg.launchPath) return
@@ -238,7 +343,7 @@ function init() {
       : await ping(cfg.serverUrl)
     if (res.ok) {
       serverStats = res.stats
-      objectInfo = res.objectInfo
+      objectInfo = res.objectInfo && Object.keys(res.objectInfo).length ? res.objectInfo : null
       updateOnlineUI(true)
       renderHealth()
       if (!silent) report('已连接 ComfyUI ' + res.stats.system.comfyui_version)
@@ -281,6 +386,7 @@ function init() {
       }
     } else {
       objectInfo = null
+      serverStats = null
       updateOnlineUI(false, res.error)
       renderHealth()
       if (!silent) report('连接失败：' + res.error, true)
@@ -375,13 +481,25 @@ function init() {
   async function run(action) {
     if (busy) return
     stopped = false
+    cancel = cancellation = null
     lock(true)
-    try { await action() } catch (e) { report(e.message || e, true) } finally { lock(false) }
+    try { await action() } catch (e) {
+      if (!stopped) report(e.message || e, true)
+    } finally {
+      if (stopped) {
+        const message = cancellation ? await cancellation : '已停止。'
+        cfgStatus(message)
+        report(message)
+      }
+      cancel = null
+      lock(false)
+    }
   }
 
   async function place() {
     progress('正在导入图层…', 100)
     hide('stop', true)
+    hide('cfg-stop', true)
     const info = await receive(pending)
     const note = info.resized ? `（已从 ${info.srcW}×${info.srcH} 自动适配画布尺寸）` : ''
     report('已添加图层 · ' + pending.name + note)
@@ -501,7 +619,7 @@ function init() {
   }
 
   $('cfg-pick-dir').onclick = async () => {
-    if (busy) stopped = true
+    if (busy) return
     try {
       const picked = await pickComfyFolder()
       if (!picked) return
@@ -516,7 +634,7 @@ function init() {
   $('cfg-rescan-dir').onclick = () => run(syncWorkflowsFlow)
 
   $('cfg-clear-dir').onclick = async () => {
-    if (busy) stopped = true
+    if (busy) return
     cfg.comfyDirPath = ''
     cfg.comfyDirToken = ''
     cfg.launchMode = 'none'
@@ -533,7 +651,7 @@ function init() {
   }
 
   $('cfg-pick-launch').onclick = async () => {
-    if (busy) stopped = true
+    if (busy) return
     try {
       const p = await pickLaunchFile()
       if (!p) return
@@ -550,7 +668,7 @@ function init() {
   }
 
   $('cfg-clear-launch').onclick = async () => {
-    if (busy) stopped = true
+    if (busy) return
     cfg.launchPath = ''
     if (cfg.launchMode === 'script') {
       cfg.launchMode = 'none'
@@ -562,13 +680,17 @@ function init() {
     cfgStatus('已清除手动启动路径。')
   }
 
-  $('cfg-stop').onclick = () => {
+  function stop() {
     stopped = true
+    if (cancel && !cancellation) {
+      cancellation = cancel().then(() => '已停止，已检查服务端队列。', e => '已停止接收，服务端取消失败：' + e.message)
+    }
     cfgStatus('正在停止等待…')
     report('正在停止等待…')
   }
 
   $('cfg-save').onclick = () => run(async () => {
+    cfg.colorMode = $('color-mode').value === 'srgb' ? 'srgb' : 'native'
     cfg.serverUrl = normalizeUrl($('cfg-url').value)
     cfg.launchPath = ($('cfg-launch').value || '').trim()
     $('cfg-url').value = cfg.serverUrl
@@ -581,7 +703,7 @@ function init() {
     shell.openExternal(REPO_URL, '在浏览器中打开 PSComfy Studio 的 GitHub 仓库。')
   }
   $('connect').onclick = () => run(() => refreshConnection(false, true))
-  $('stop').onclick = () => { stopped = true; report('正在停止接收…') }
+  $('stop').onclick = $('cfg-stop').onclick = stop
   $('retry').onclick = () => run(place)
 
   $('generate').onclick = () => run(async () => {
@@ -600,16 +722,25 @@ function init() {
     const promptText = ($('prompt').value || '').trim()
     const negText = ($('negative').value || '').trim()
 
-    progress('正在读取画布…')
-    const task = await capture(mode)
-    $('doc').textContent = `${task.w} × ${task.h}`
-    check()
-
-    if (!objectInfo) {
-      const ok = await refreshConnection(false, true)
-      if (!ok) throw Error('未能连接到 ComfyUI：' + cfg.serverUrl)
+    if (mode === 'inpaint') readPreferences()
+    const options = {
+      ...preferences(cfg),
+      expand: mode === 'outpaint' && $('expand-mode').value === 'panel' ? margins() : null,
+      externalMask: !!wf.mapping?.mask?.nodeId && !wf.mapping?.outpaint?.nodeId &&
+        !Object.values(wf.graph).some(n => /ImagePadForOutpaint|PixaromaOutpaint/.test(n.class_type))
     }
-    const checkRes = validateWorkflow(wf.graph, objectInfo)
+    const plan = preflight(mode, options)
+    const ok = await refreshConnection(false, true)
+    check()
+    if (!ok) throw Error('未能连接到 ComfyUI：' + cfg.serverUrl)
+    const workflow = effective(wf)
+    const info = objectInfo
+    for (const slot of ['image', 'mask']) {
+      const target = workflow.mapping?.[slot]
+      if (target?.nodeId && !workflow.graph[target.nodeId]?.inputs) throw Error('工作流输入映射已失效，请检查节点 ' + target.nodeId)
+    }
+    const checkRes = validateWorkflow(workflow.graph, info)
+    if (checkRes.unchecked) throw Error('未体检：无法获取 /object_info，请刷新连接后重试。')
     if (!checkRes.ok) {
       const msg = [
         checkRes.missingNodes.length ? '缺少节点：' + checkRes.missingNodes.map(n => n.classType).join(', ') : '',
@@ -618,13 +749,19 @@ function init() {
       throw Error(msg)
     }
 
+    progress('正在读取画布…')
+    const task = await capture(mode, options, plan)
+    task.maskMapped = !!workflow.graph[wf.mapping?.mask?.nodeId]?.inputs
+    $('doc').textContent = `${plan.originalW} × ${plan.originalH}`
+    check()
     const result = await generate(
       cfg.serverUrl,
       task,
-      (image, mask) => buildPromptGraph(wf, { image, mask, prompt: promptText, negative: negText, seed, pad: task.pad }, objectInfo),
+      (image, mask) => buildPromptGraph(workflow, { image, mask, prompt: promptText, negative: negText, seed, pad: task.pad, externalMask: options.externalMask }, info),
       wf.mapping?.output?.nodeId,
       progress,
-      check
+      check,
+      fn => { cancel = fn; if (stopped) stop() }
     )
     check()
     pending = { ...task, result, name: `${wf.name} · ${seed}` }
@@ -633,13 +770,16 @@ function init() {
 
   function onShow() {
     try {
+      preview()
       const d = app.activeDocument
       $('doc').textContent = d ? `${d.width} × ${d.height}` : '未打开文档'
     } catch { $('doc').textContent = '' }
     if (!busy) refreshConnection(true, false)
   }
 
+  showPreferences()
   if ($('version')) $('version').textContent = 'v' + APP_VERSION
+  startCropTracking(showCropStatus)
   entrypoints.setup({ panels: { psComfyStudioPanel: { show: onShow } } })
   renderCfgSummary()
   renderWorkflowDropdown()
@@ -648,6 +788,7 @@ function init() {
 
   loadConfig().then(async loaded => {
     cfg = loaded
+    showPreferences()
     renderCfgSummary()
     renderWorkflowDropdown()
     if (!$('view-wf').classList.contains('hide')) renderMappingEditor()

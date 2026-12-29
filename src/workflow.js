@@ -223,8 +223,8 @@ function validateWorkflow(graph, objectInfo) {
   const slashFixes = []
   const autoModelFixes = []
 
-  if (!isPlainObject(objectInfo)) {
-    return { ok: true, missingNodes, missingModels, slashFixes, autoModelFixes }
+  if (!isPlainObject(objectInfo) || !Object.keys(objectInfo).length) {
+    return { ok: false, unchecked: true, missingNodes, missingModels, slashFixes, autoModelFixes }
   }
 
   for (const [nodeId, node] of Object.entries(graph)) {
@@ -246,7 +246,7 @@ function validateWorkflow(graph, objectInfo) {
           if (choices.length) {
             autoModelFixes.push({ nodeId, field, chosen: choices[0] })
           } else {
-            missingModels.push({ nodeId, classType: node.class_type, field, value: '（服务端未找到可用模型）' })
+            missingModels.push({ choices, nodeId, classType: node.class_type, field, value: '（服务端未找到可用模型）' })
           }
           continue
         }
@@ -256,7 +256,7 @@ function validateWorkflow(graph, objectInfo) {
           if (matched) {
             slashFixes.push({ nodeId, field, from: val, to: matched })
           } else {
-            missingModels.push({ nodeId, classType: node.class_type, field, value: String(val) })
+            missingModels.push({ choices, nodeId, classType: node.class_type, field, value: String(val) })
           }
         }
       }
@@ -270,6 +270,22 @@ function validateWorkflow(graph, objectInfo) {
     slashFixes,
     autoModelFixes
   }
+}
+
+function applyModelOverrides(workflow, overrides = {}) {
+  const graph = { ...workflow.graph }
+  for (const [id, node] of Object.entries(graph)) {
+    const fields = overrides?.[id]
+    if (!fields || !node?.inputs) continue
+    const inputs = { ...node.inputs }
+    for (const [field, value] of Object.entries(fields)) {
+      if (MODEL_FIELD_RE.test(field) && typeof inputs[field] === 'string' && typeof value === 'string') {
+        inputs[field] = value
+      }
+    }
+    graph[id] = { ...node, inputs }
+  }
+  return { ...workflow, graph }
 }
 
 function buildPromptGraph(workflow, params = {}, objectInfo = null) {
@@ -332,7 +348,7 @@ function buildPromptGraph(workflow, params = {}, objectInfo = null) {
     }
     // Rotation corners / non-rectangular transparent holes (all pad sides == 0):
     // use the uploaded alpha mask directly and bypass Stitch so it won't paste gray corners back.
-    if (m.mode === 'outpaint' && !Object.values(params.pad).some(Boolean) && params.mask) {
+    if (m.mode === 'outpaint' && !params.externalMask && !Object.values(params.pad).some(Boolean) && params.mask) {
       g.__ps_rot_mask__ = {
         class_type: 'LoadImageMask',
         inputs: { image: params.mask, channel: 'red' }
@@ -379,6 +395,7 @@ function buildPromptGraph(workflow, params = {}, objectInfo = null) {
 }
 
 module.exports = {
+  applyModelOverrides,
   parseWorkflowJson,
   analyzeWorkflow,
   inferMode,

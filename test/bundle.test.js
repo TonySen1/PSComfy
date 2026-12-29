@@ -16,6 +16,7 @@ function makeMockElement(elements) {
       contains(c) { return this._set.has(c) }
     },
     attributes: {},
+    style: {},
     children: [],
     textContent: '',
     value: '',
@@ -36,12 +37,12 @@ function makeMockElement(elements) {
       const menu = this.children.find(c => c.children && c.children.length)
       return menu ? menu.children : this.children
     },
-    addEventListener() {}
+    addEventListener(type, fn) { this['on' + type] = fn }
   }
   return el
 }
 
-function runBundleInSandbox(codecMode) {
+function runBundleInSandbox(codecMode, options = {}) {
   const code = fs.readFileSync(path.join(__dirname, '..', 'uxp', 'main.js'), 'utf8')
   const elements = new Map()
   const getEl = id => {
@@ -61,14 +62,14 @@ function runBundleInSandbox(codecMode) {
     Int32Array,
     ArrayBuffer,
     DataView,
-    fetch: async () => { throw Error('offline') },
+    fetch: options.fetch || (async () => { throw Error('offline') }),
     document: {
       getElementById: getEl,
       createElement: () => makeMockElement(elements)
     },
     require(name) {
       if (name === 'photoshop') {
-        return { app: { activeDocument: null }, core: {}, imaging: {}, constants: { DocumentMode: { RGB: 'RGB' }, BitsPerChannelType: { THIRTYTWO: 32 } } }
+        return { app: { activeDocument: options.doc || null }, core: options.core || {}, action: options.action, imaging: {}, constants: { DocumentMode: { RGB: 'RGB' }, BitsPerChannelType: { THIRTYTWO: 32 } } }
       }
       if (name === 'uxp') {
         return {
@@ -128,4 +129,65 @@ test('uxp/main.js boots cleanly when TextDecoder rejects latin1', async () => {
   assert.ok(res.setupPanels?.psComfyStudioPanel?.show)
   await new Promise(r => setTimeout(r, 20))
   assert.match(res.getStatus(), /^.*ready \| PS 28\.0\.0 \| PNG 56$/)
+})
+
+test('bundled generation checks selection and object_info before entering host capture', async () => {
+  const doc = { id: 7, width: 80, height: 80, mode: 'RGB', bitsPerChannel: 8, selection: {} }
+  const calls = []
+  const { elements } = runBundleInSandbox('missing', {
+    doc,
+    core: { executeAsModal() { calls.push('capture') } },
+    async fetch(url) {
+      calls.push(url.split('/').pop())
+      if (url.endsWith('/system_stats')) return { ok: true, json: async () => ({ system: {} }) }
+      throw Error('offline')
+    }
+  })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  calls.length = 0
+  await elements.get('generate').onclick()
+  assert.match(elements.get('state').textContent, /选中/)
+  assert.deepEqual(calls, [])
+  doc.selection.bounds = { left: 4, top: 4, right: 20, bottom: 20 }
+  await elements.get('generate').onclick()
+  assert.ok(calls.includes('object_info'))
+  assert.ok(!calls.includes('capture'))
+  assert.match(elements.get('health').textContent, /未体检/)
+  assert.match(elements.get('state').textContent, /未体检/)
+})
+
+test('panel preview rejects invalid margins and recovers on valid input', () => {
+  const { elements } = runBundleInSandbox('missing', { doc: { width: 96, height: 80 } })
+  const mode = elements.get('expand-mode')
+  mode.value = 'panel'
+  mode.onchange()
+  const left = elements.get('pad-left')
+  const preview = elements.get('target-size')
+  for (const value of ['abc', '-1', '', '1.5', '8193']) {
+    left.value = value
+    left.oninput()
+    assert.match(preview.textContent, /整数/)
+    assert.doesNotMatch(preview.textContent, /NaN/)
+  }
+  left.value = '5'
+  left.oninput()
+  assert.match(preview.textContent, /124 × 80 px/)
+})
+
+test('direct crop panel displays changes, clears state and hides on preset mode', () => {
+  let emit
+  const doc = { id: 9, width: 100, height: 80 }
+  const { elements } = runBundleInSandbox('missing', {
+    doc, action: { addNotificationListener(events, listener) { emit = listener } }
+  })
+  doc.width = 110
+  emit('crop', { to: { left: -5, top: 0, right: 105, bottom: 80 } })
+  assert.match(elements.get('crop-status').textContent, /左 5 · 右 5 px/)
+  elements.get('clear-crop').onclick()
+  assert.ok(elements.get('clear-crop').classList.contains('hide'))
+  emit('crop', { angle: 10 })
+  assert.match(elements.get('crop-status').textContent, /旋转裁剪/)
+  elements.get('expand-mode').value = 'panel'
+  elements.get('expand-mode').onchange()
+  assert.ok(elements.get('direct-crop').classList.contains('hide'))
 })
